@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Solar Load Calculator — On-grid / Off-grid / Hybrid</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;700&display=swap" rel="stylesheet">
+
+  <style>
+    /* --------------------------------------------------------------------------
+       Solar Load Calculator — Single file
+       - Pure HTML, CSS, Vanilla JS
+       - Clean responsive UI, no external libs
+       -------------------------------------------------------------------------- */
+
+    :root{
+      --bg:#f6f9fb;
+      --card:#ffffff;
+      --accent:#ff4d00;
+      --muted:#575757;
+      --danger:#e53e3e;
+      --radius:10px;
+      font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    /* When Bangla is active, use Hind Siliguri */
+    .lang-bn { font-family: "Hind Siliguri", Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial; }
+
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      min-height:100vh;
+      background:linear-gradient(180deg,#eef6ff 0%, #f6f9fb 100%);
+      color:#0f172a;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      padding:20px;
+    }
+
+    .container{
+      max-width:1100px;
+      margin:0 auto;
+      display:grid;
+      grid-template-columns:1fr 380px;
+      gap:18px;
+    }
+
+    header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    header h1{margin:0;font-size:20px}
+    .muted{color:var(--muted);font-size:13px}
+
+    .card{
+      background:var(--card);
+      border-radius:var(--radius);
+      padding:16px;
+      box-shadow:0 8px 22px rgba(12,40,80,0.06);
+    }
+
+    .section-title{margin:0 0 8px 0;font-weight:700;font-size:14px}
+
+    /* Language selector */
+    .lang-select {
+      display:flex;
+      gap:8px;
+      align-items:center;
+      font-size:13px;
+      color:var(--muted);
+    }
+    #lang-select{padding:8px;border-radius:8px;border:1px solid #e6eef8;background:#fff;font-weight:700}
+
+    /* Appliance list
+       Columns vary by mode:
+          - day:       name | load | qtyDay | remove
+          - night:     name | load | qtyNight | remove
+          - daynight:  name | load | qtyDay | qtyNight | remove
+    */
+    .appliance-list{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+    .appliance-row{
+      display:grid;
+      /* default layout: daynight */
+      grid-template-columns: 1fr 90px 90px 90px 44px;
+      gap:10px;
+      align-items:center;
+    }
+
+    /* mode-specific grid controlled by data-mode attribute on .appliance-list */
+    .appliance-list[data-mode="day"] .appliance-header,
+    .appliance-list[data-mode="day"] .appliance-row {
+      grid-template-columns: 1fr 90px 90px 44px;
+    }
+    .appliance-list[data-mode="night"] .appliance-header,
+    .appliance-list[data-mode="night"] .appliance-row {
+      grid-template-columns: 1fr 90px 90px 44px;
+    }
+    .appliance-list[data-mode="daynight"] .appliance-header,
+    .appliance-list[data-mode="daynight"] .appliance-row {
+      grid-template-columns: 1fr 90px 90px 90px 44px;
+    }
+
+    /* Inline controls inside first column */
+    .first-col {
+      display:flex;
+      align-items:center;
+      gap:8px;
+      min-width:0; /* important for flex children to shrink on small screens */
+    }
+    .preset-select{width:100px;padding:8px;border-radius:8px;border:1px solid #e6eef8;background:#fbfdff;font-size:13px;flex:0 0 auto}
+    .inline-name{padding:8px;border-radius:8px;border:1px solid #e6eef8;background:#fbfdff;font-size:13px;min-width:0;flex:1 1 auto}
+    .watt-input{padding:8px;border-radius:8px;border:1px solid #e6eef8;background:#fbfdff;font-size:13px;width:80px;flex:0 0 auto}
+    .qty-input{padding:8px;border-radius:8px;border:1px solid #e6eef8;background:#fbfdff;font-size:13px;width:80px;flex:0 0 auto}
+
+    .appliance-row input[type="text"],
+    .appliance-row input[type="number"],
+    .appliance-row select{
+      width:100%;
+      padding:8px 10px;
+      border-radius:8px;
+      border:1px solid #e6eef8;
+      background:#fbfdff;
+      font-size:13px;
+    }
+
+    .remove-btn{background:transparent;border:0;color:#ef4444;font-size:18px;cursor:pointer}
+
+    .controls{display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap}
+    .btn{
+      background:var(--accent);
+      color:#fff;padding:9px 12px;border-radius:8px;border:0;font-weight:700;cursor:pointer;font-size:13px;
+    }
+    .btn.secondary{background:transparent;color:var(--accent);border:1px solid rgba(11,116,222,0.12)}
+
+    .small{font-size:13px;padding:8px 10px;border-radius:8px;border:1px solid #e6eef8;background:#fff}
+
+    /* Caption/header for appliance list */
+    .appliance-header{
+      font-weight:700;
+      font-size:13px;
+      color:var(--muted);
+      padding:6px 4px;
+      border-radius:8px;
+      background:linear-gradient(180deg, rgba(11,116,222,0.02), rgba(255,255,255,0.01));
+      border:1px solid rgba(11,116,222,0.03);
+      display:grid;
+      gap:10px;
+      align-items:center;
+      grid-template-columns: 1fr 90px 90px 90px 44px;
+    }
+
+    /* small helper under TV preset (inline) */
+    .preset-note-inline{
+      display: none;           /* hide the inline note on desktop */
+      font-size: 12px;
+      color: var(--muted);
+      margin-left: 8px;
+      white-space: nowrap;
+    }
+
+    /* keep the block note visible below the row */
+    .preset-note-block{
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin: 6px 0 0 0;
+      padding: 6px 8px;
+      border-left: 3px solid rgba(11,116,222,0.06);
+      border-radius: 6px;
+      background: linear-gradient(180deg, rgba(11,116,222,0.02), rgba(255,255,255,0.01));
+      width: 100%;
+    }
+
+    /* Right column results */
+    .results{display:flex;flex-direction:column;gap:12px}
+    .result-card{padding:14px;border-radius:12px;background:linear-gradient(180deg, rgba(11,116,222,0.06), rgba(255,255,255,0.02));border:1px solid rgba(11,116,222,0.06)}
+    .result-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:15px}
+
+    /* System selection */
+    label.select{display:flex;gap:8px;align-items:center;padding:8px 10px;border-radius:8px;border:1px solid #e6eef8;background:#fff;cursor:pointer;font-weight:700}
+    input[type="radio"]{accent-color:var(--accent)}
+
+    /* Footer */
+    .footer{
+      grid-column:1/-1;
+      margin-top:8px;
+      text-align:center;
+      color:var(--muted);
+      font-size:13px;
+      padding:8px 12px;
+    }
+    .footer a.footer-link{
+      color:var(--accent);
+      font-weight:700;
+      text-decoration:none;
+    }
+    .footer a.footer-link:hover{text-decoration:underline}
+
+    .note{font-size:13px;color:var(--muted);margin-top:8px}
+
+    /* Responsive adjustments for mobile: increase name area, decrease load/qty */
+    @media (max-width:780px){
+      .container{grid-template-columns:1fr}
+      .results{order:2}
+
+      /* Larger name column, smaller inputs */
+      .appliance-list[data-mode="day"] .appliance-header,
+      .appliance-list[data-mode="day"] .appliance-row {
+        grid-template-columns: 2fr 72px 56px 44px;
+      }
+      .appliance-list[data-mode="night"] .appliance-header,
+      .appliance-list[data-mode="night"] .appliance-row {
+        grid-template-columns: 2fr 72px 56px 44px;
+      }
+      .appliance-list[data-mode="daynight"] .appliance-header,
+      .appliance-list[data-mode="daynight"] .appliance-row {
+        grid-template-columns: 2fr 72px 56px 56px 44px;
+      }
+
+      .preset-select{width:76px}
+      .watt-input{width:64px}
+      .qty-input{width:56px}
+      .inline-name{min-width:0;flex:2 1 auto}
+      .preset-note-inline{display:none}
+      .preset-note-block{display:block}
+    }
+
+    @media (max-width:420px){
+      .appliance-list[data-mode="day"] .appliance-header,
+      .appliance-list[data-mode="day"] .appliance-row {
+        grid-template-columns: 2.4fr 64px 52px 40px;
+      }
+      .appliance-list[data-mode="night"] .appliance-header,
+      .appliance-list[data-mode="night"] .appliance-row {
+        grid-template-columns: 2.4fr 64px 52px 40px;
+      }
+      .appliance-list[data-mode="daynight"] .appliance-header,
+      .appliance-list[data-mode="daynight"] .appliance-row {
+        grid-template-columns: 2.4fr 64px 52px 52px 40px;
+      }
+
+      .preset-select{width:68px}
+      .watt-input{width:56px}
+      .qty-input{width:50px}
+      .inline-name{min-width:0;flex:2.4 1 auto}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div style="min-width:0">
+        <h1 data-i18n="title">Solar Load Calculator</h1>
+        <div class="muted" data-i18n="subtitle">Calculate Solar Panel, Solar Inverter and Battery</div>
+
+        <div class="muted" id="modes-summary" data-i18n="modes_summary" style="margin-top:8px"></div>
+
+        <div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap">
+          <label class="select" style="padding:6px 10px;">
+            <input type="radio" name="hybrid-mode" value="day" checked> <span data-i18n="day">Daytime only</span>
+          </label>
+          <label class="select" style="padding:6px 10px;">
+            <input type="radio" name="hybrid-mode" value="night"> <span data-i18n="night">Night-only</span>
+          </label>
+          <label class="select" style="padding:6px 10px;">
+            <input type="radio" name="hybrid-mode" value="daynight"> <span data-i18n="daynight">Day + Night</span>
+          </label>
+        </div>
+
+        <div style="display:flex;gap:12px;margin-top:10px;align-items:center;flex-wrap:wrap">
+          <div id="offgrid-settings" style="min-width:220px">
+            <div class="muted" data-i18n="backup_hours_label">Backup Hours (for Off-grid)</div>
+            <input id="offgrid-backup-hours" type="number" class="small" min="0" step="0.5" value="4" />
+            <div class="note" data-i18n="backup_hours_note">Used for Off-grid systems (hours of autonomy)</div>
+          </div>
+
+          <div id="system-voltage-wrapper">
+            <div class="muted" data-i18n="system_voltage">System Voltage</div>
+            <select id="system-voltage" class="small" style="min-width:120px">
+              <option value="12">12 V</option>
+              <option value="24" selected>24 V</option>
+              <option value="48">48 V</option>
+            </select>
+            <div class="note" data-i18n="system_voltage_note">Battery Ah uses selected voltage</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="muted" data-i18n="role">Guest</div>
+
+        <div class="lang-select" aria-hidden="false">
+          <label for="lang-select" class="muted" style="font-weight:700" data-i18n="lang_label">Language</label>
+          <select id="lang-select" aria-label="Language switch">
+            <option value="bn">বাংলা</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+      </div>
+    </header>
+
+    <section class="card" id="input-card">
+      <h3 class="section-title" data-i18n="appliances_title">Appliances</h3>
+      <div class="muted" data-i18n="appliances_info">Add appliances with rated watt and quantity. Use the Day/Night quantity boxes to select amounts that run during day and night.</div>
+
+      <div class="appliance-list" id="appliance-list" data-mode="daynight">
+        </div>
+
+      <div class="controls">
+        <button class="btn" id="add-appliance-btn" data-i18n="add_appliance">+ Add Appliance</button>
+        <button class="btn secondary" id="clear-all-btn" data-i18n="clear_all">Clear All</button>
+
+        <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+          <span class="muted" data-i18n="total_load_label">Total Load:</span>
+          <strong id="total-load-display">0 W</strong>
+        </div>
+      </div>
+    </section>
+
+    <aside class="results">
+      <div class="result-card card">
+        <h3 class="section-title" data-i18n="results_title">Results</h3>
+        <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
+          <div class="result-row"><span data-i18n="total_connected_load">Total Connected Load</span><strong id="out-total-load">0 W</strong></div>
+          <div class="result-row" id="out-day-load-row"><span data-i18n="day_load_label">Your Load in Daytime is=</span><strong id="out-day-load">0 W</strong></div>
+          <div class="result-row" id="out-night-load-row"><span data-i18n="night_load_label">Your Load in Night is=</span><strong id="out-night-load">0 W</strong></div>
+          <div class="result-row"><span data-i18n="solar_panel_required">Solar Panel Required</span><strong id="out-panel">0 W</strong></div>
+          <div class="result-row" id="out-batt-li-row"><span data-i18n="battery_li">Battery (Li-ion)</span><strong id="out-batt-li">0 Ah</strong></div>
+          <div class="result-row" id="out-batt-lead-row"><span data-i18n="battery_lead">Battery (Lead-acid)</span><strong id="out-batt-lead">0 Ah</strong></div>
+          <div class="result-row"><span data-i18n="recommended_inverter">Recommended Inverter</span><strong id="out-inverter">0 VA</strong></div>
+        </div>
+      </div>
+    </aside>
+
+    <footer class="footer card" id="site-footer">
+      <span data-i18n="developed_by_prefix">Developed by</span>
+      &nbsp;
+      <a class="footer-link" id="footer-author" href="https://facebook.com/usama.muzaddid" target="_blank" rel="noopener noreferrer">Usama Bin Hasan</a>
+    </footer>
+  </div>
+
+  <script>
+    // --------------------------------------------------------------------------
+    // Inverter table (internal)
+    // --------------------------------------------------------------------------
+    const inverterTable = [
+      { va: 900,  load: 450,  panel: 500 },
+      { va: 1500, load: 800,  panel: 800 },
+      { va: 1650, load: 1350, panel: 1600 },
+      { va: 2000, load: 1600, panel: 2000 },
+      { va: 2500, load: 2000, panel: 2500 },
+      { va: 3000, load: 2500, panel: 2500 },
+      { va: 3600, load: 3000, panel: 3000 },
+      { va: 4500, load: 3600, panel: 3600 },
+      { va: 6500, load: 5000, panel: 5000 }
+    ];
+
+    // --------------------------------------------------------------------------
+    // Presets
+    // --------------------------------------------------------------------------
+    const PRESETS = [
+      { key: 'light', watt: 20 },
+      { key: 'fan', watt: 100 },
+      { key: 'wifi', watt: 20 },
+      { key: 'tv', watt: 50 },
+      { key: 'custom', watt: 0 }
+    ];
+
+    // --------------------------------------------------------------------------
+    // Translations
+    // --------------------------------------------------------------------------
+    const translations = {
+      en: {
+        title: 'Solar Load Calculator - SolarCal',
+        subtitle: 'Calculate Solar Panel, Solar Inverter and Battery',
+        role: 'Guest',
+        lang_label: 'Language',
+        appliances_title: 'Appliances',
+        appliances_info: 'Add appliances with rated watt and quantity. Use the Day/Night quantity boxes to select amounts that run during day and night.',
+        col_appliance: 'Appliance',
+        col_load: 'Load (W)',
+        col_qty_day: 'Quantity Used in Day',
+        col_qty_night: 'Quantity Used in Night',
+        add_appliance: '+ Add Appliance',
+        clear_all: 'Clear All',
+        total_load_label: 'Total Load:',
+        system_settings: 'System Settings',
+        backup_hours_label: 'Backup Hours (for Off-grid)',
+        backup_hours_note: 'Used for Off-grid systems (hours of autonomy)',
+        system_voltage: 'System Voltage',
+        system_voltage_note: 'Battery Ah uses selected voltage',
+        hybrid_mode: 'Mode',
+        day: 'Daytime only',
+        night: 'Night-only',
+        daynight: 'Day + Night',
+        select_backup: 'Select Backup Appliances',
+        selected_summary: '0 selected',
+        results_title: 'Results',
+        day_load_label: 'Your Load in Daytime is=',
+        night_load_label: 'Your Load in Night is=',
+        total_connected_load: 'Total Connected Load',
+        solar_panel_required: 'Solar Panel Required',
+        battery_li: 'Battery (Li-ion)',
+        battery_lead: 'Battery (Lead-acid)',
+        recommended_inverter: 'Recommended Inverter',
+        cancel: 'Cancel',
+        save: 'Save',
+        daynight_alert_title: 'Please Select Appliances and Quantity you want to use in battery',
+        daynight_alert_info: 'Select which appliances and how many units will be backed up by the battery.',
+        close: 'Close',
+        select: 'Select',
+        remove: 'Remove',
+        custom_name_placeholder: 'Custom name',
+        qty_placeholder: 'Qty',
+        no_appliances: "No appliances. Click \"Add Appliance\" to start.",
+        developed_by_prefix: 'Developed by',
+        'preset.light': 'Light',
+        'preset.fan': 'Fan',
+        'preset.wifi': 'WiFi Router',
+        'preset.tv': 'TV',
+        'preset.custom': 'Custom',
+        'preset_note.tv': 'Standard size 32 inch estimated load',
+        'modes_summary': 'Modes: Daytime only · Night-only · Day + Night'
+      },
+      bn: {
+        title: 'সোলার লোড ক্যালকুলেটর - সোলারক্যাল',
+        subtitle:'সোলার প্যানেল, ইনভার্টার এবং ব্যাটারি ক্যালকুলেশনের সহজ সমাধান',
+        lang_label: 'ভাষা',
+        appliances_title: 'যন্ত্রপাতি',
+        appliances_info: 'রেটেড ওয়াট এবং পরিমাণ সহ যন্ত্রপাতি যোগ করুন। দিন/রাত পরিমাণ ব্যবহার করে দিনের ও রাতের চালু ইউনিট নির্বাচন করুন।',
+        col_appliance: 'যন্ত্রপাতি',
+        col_load: 'লোড (W)',
+        col_qty_day: 'দিনে ব্যবহৃত সংখ্যা',
+        col_qty_night: 'রাতে ব্যবহৃত সংখ্যা',
+        add_appliance: '+  যোগ করুন',
+        clear_all: 'সব মুছুন',
+        total_load_label: 'মোট লোড:',
+        system_settings: 'সিস্টেম সেটিংস',
+        backup_hours_label: 'ব্যাকআপ সময় (অফ-গ্রিড জন্য)',
+        backup_hours_note: 'ব্যাকআপ চাচ্ছেন কতক্ষণ? (ঘন্টা)',
+        system_voltage: 'সিস্টেম ভোল্টেজ',
+        system_voltage_note: 'ব্যাটারি Ah নির্বাচিত ভোল্টেজ ব্যবহার করে',
+        hybrid_mode: 'মোড',
+        day: 'শুধুমাত্র দিনে',
+        night: 'শুধুমাত্র রাতে',
+        daynight: 'দিন + রাত',
+        select_backup: 'ব্যাকআপ যন্ত্রপাতি নির্বাচন করুন',
+        selected_summary: '0 নির্বাচিত',
+        results_title: 'ফলাফল',
+        day_load_label: 'আপনার দিনের লোড=',
+        night_load_label: 'আপনার রাতের লোড=',
+        total_connected_load: 'মোট সংযুক্ত লোড',
+        solar_panel_required: 'সোলার প্যানে প্রয়োজন',
+        battery_li: 'ব্যাটারি (লিথিয়াম-আয়ন)',
+        battery_lead: 'ব্যাটারি (লিড-অ্যাসিড)',
+        recommended_inverter: 'প্রস্তাবিত ইনভার্টার',
+        cancel: 'বাতিল',
+        save: 'সংরক্ষণ',
+        daynight_alert_title: 'অনুগ্রহ করে ব্যাটারিতে ব্যবহারের জন্য যন্ত্রপাতি এবং পরিমাণ নির্বাচন করুন',
+        daynight_alert_info: 'ব্যাকআপে কোন যন্ত্রপাতি এবং কত ইউনিট থাকবে তা নির্বাচন করুন।',
+        close: 'বন্ধ',
+        select: 'নির্বাচন করুন',
+        remove: 'সরান',
+        custom_name_placeholder: 'কাস্টম নাম',
+        qty_placeholder: 'পরিমাণ',
+        no_appliances: 'কোনো যন্ত্রপাতি নেই।',
+        developed_by_prefix: 'Developed by',
+        'preset.light': 'লাইট',
+        'preset.fan': 'ফ্যান',
+        'preset.wifi': 'ওয়াইফাই রাউটার',
+        'preset.tv': 'টিভি',
+        'preset.custom': 'কাস্টম',
+        'preset_note.tv': 'স্ট্যান্ডার্ড সাইজ ৩২ ইঞ্চি আনুমানিক লোড',
+        'modes_summary': 'মোড: শুধুমাত্র দিনে · শুধুমাত্র রাতে · দিন + রাত'
+      }
+    };
+
+    let currentLang = 'bn';
+
+    function t(key) {
+      return (translations[currentLang] && translations[currentLang][key]) || (translations['en'][key] || key);
+    }
+
+    // --------------------------------------------------------------------------
+    // Application state
+    // --------------------------------------------------------------------------
+    let appliances = [];
+    let lastId = 0;
+
+    // DOM refs
+    const applianceListEl = document.getElementById('appliance-list');
+    const addApplianceBtn = document.getElementById('add-appliance-btn');
+    const clearAllBtn = document.getElementById('clear-all-btn');
+    const totalLoadDisplay = document.getElementById('total-load-display');
+    const offgridSettings = document.getElementById('offgrid-settings');
+    const offgridBackupHoursInput = document.getElementById('offgrid-backup-hours');
+    const systemVoltageWrapper = document.getElementById('system-voltage-wrapper');
+    const systemVoltageSelect = document.getElementById('system-voltage');
+    const hybridModeRadios = document.getElementsByName('hybrid-mode');
+
+    // Results
+    const outTotalLoad = document.getElementById('out-total-load');
+    const outDayLoad = document.getElementById('out-day-load');
+    const outNightLoad = document.getElementById('out-night-load');
+    const outPanel = document.getElementById('out-panel');
+    const outBattLi = document.getElementById('out-batt-li');
+    const outBattLead = document.getElementById('out-batt-lead');
+    const outInverter = document.getElementById('out-inverter');
+    
+    // Result Rows
+    const outDayLoadRow = document.getElementById('out-day-load-row');
+    const outNightLoadRow = document.getElementById('out-night-load-row');
+    const outBattLiRow = document.getElementById('out-batt-li-row');
+    const outBattLeadRow = document.getElementById('out-batt-lead-row');
+    
+    const langSelect = document.getElementById('lang-select');
+    const footerAuthorLink = document.getElementById('footer-author');
+
+    // --------------------------------------------------------------------------
+    // Helpers
+    // --------------------------------------------------------------------------
+    function applyStaticTranslations() {
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (el.tagName !== 'INPUT' && el.tagName !== 'SELECT' && el.tagName !== 'TEXTAREA') {
+          el.textContent = t(key);
+        }
+      });
+      document.getElementById('modes-summary').textContent = t('modes_summary');
+    }
+
+    function addAppliance(name = '', watt = 0, qtyDay = '', qtyNight = '') {
+      lastId++;
+      appliances.push({ id: lastId, name: name, watt: Number(watt) || 0, qtyDay: qtyDay, qtyNight: qtyNight });
+      renderAppliances();
+      recalc();
+    }
+
+    function removeAppliance(id){
+      appliances = appliances.filter(a => a.id !== id);
+      renderAppliances();
+      recalc();
+    }
+
+    function createPresetNoteSpan() {
+      const span = document.createElement('span');
+      span.className = 'preset-note-inline';
+      return span;
+    }
+
+    function createPresetNoteBlock() {
+      const div = document.createElement('div');
+      div.className = 'preset-note-block';
+      return div;
+    }
+
+    function createPresetSelect(a, wattInput, nameCustomInput, presetNoteSpan){
+      const sel = document.createElement('select');
+      sel.className = 'preset-select';
+      PRESETS.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.key;
+        opt.textContent = t(`preset.${p.key}`) || p.key;
+        sel.appendChild(opt);
+      });
+
+      const matched = PRESETS.find(p => p.watt === a.watt && p.key !== 'custom' && (t(`preset.${p.key}`).toLowerCase() === (a.name || '').toLowerCase()));
+      if(matched){
+        sel.value = matched.key;
+        nameCustomInput.style.display = 'none';
+        nameCustomInput.value = t(`preset.${matched.key}`);
+        wattInput.value = matched.watt;
+        a.name = t(`preset.${matched.key}`);
+        a.watt = matched.watt;
+        if (matched.key === 'tv') presetNoteSpan.textContent = t(`preset_note.${matched.key}`) || '';
+      } else {
+        const byWatt = PRESETS.find(p => p.key !== 'custom' && p.watt === a.watt);
+        if(byWatt){
+          sel.value = byWatt.key;
+          nameCustomInput.style.display = 'none';
+          nameCustomInput.value = t(`preset.${byWatt.key}`);
+          wattInput.value = byWatt.watt;
+          a.name = t(`preset.${byWatt.key}`);
+          a.watt = byWatt.watt;
+          if (byWatt.key === 'tv') presetNoteSpan.textContent = t(`preset_note.${byWatt.key}`) || '';
+        } else {
+          sel.value = 'custom';
+          nameCustomInput.style.display = 'block';
+          nameCustomInput.value = a.name || '';
+        }
+      }
+
+      sel.addEventListener('change', () => {
+        const key = sel.value;
+        const p = PRESETS.find(x => x.key === key);
+        if(!p) return;
+        if(p.key === 'custom'){
+          nameCustomInput.style.display = 'block';
+          nameCustomInput.value = a.name || '';
+          presetNoteSpan.textContent = '';
+        } else {
+          nameCustomInput.style.display = 'none';
+          nameCustomInput.value = t(`preset.${p.key}`);
+          a.name = t(`preset.${p.key}`);
+          a.watt = p.watt;
+          wattInput.value = p.watt;
+          presetNoteSpan.textContent = (p.key === 'tv') ? (t(`preset_note.${p.key}`) || '') : '';
+          recalc();
+        }
+      });
+
+      return sel;
+    }
+
+    function getHybridMode(){
+      return Array.from(hybridModeRadios).find(r => r.checked).value;
+    }
+
+    function renderAppliances(){
+      const mode = getHybridMode(); 
+      applianceListEl.setAttribute('data-mode', mode);
+      applianceListEl.innerHTML = '';
+
+      const header = document.createElement('div');
+      header.className = 'appliance-header';
+
+      if(mode === 'day'){
+        header.innerHTML = `<div>${t('col_appliance')}</div><div>${t('col_load')}</div><div>${t('col_qty_day')}</div><div></div>`;
+      } else if(mode === 'night'){
+        header.innerHTML = `<div>${t('col_appliance')}</div><div>${t('col_load')}</div><div>${t('col_qty_night')}</div><div></div>`;
+      } else {
+        header.innerHTML = `<div>${t('col_appliance')}</div><div>${t('col_load')}</div><div>${t('col_qty_day')}</div><div>${t('col_qty_night')}</div><div></div>`;
+      }
+
+      applianceListEl.appendChild(header);
+
+      if(appliances.length === 0){
+        const hint = document.createElement('div');
+        hint.className = 'muted';
+        hint.textContent = t('no_appliances');
+        applianceListEl.appendChild(hint);
+        return;
+      }
+
+      appliances.forEach(a => {
+        const row = document.createElement('div');
+        row.className = 'appliance-row';
+        row.dataset.id = a.id;
+
+        const firstCol = document.createElement('div');
+        firstCol.className = 'first-col';
+
+        const presetNoteSpan = createPresetNoteSpan();
+        const presetNoteBlock = createPresetNoteBlock();
+
+        const wattInput = document.createElement('input');
+        wattInput.type = 'number';
+        wattInput.className = 'watt-input';
+        wattInput.min = '0';
+        wattInput.step = '1';
+        wattInput.value = a.watt;
+        wattInput.addEventListener('input', () => {
+          a.watt = Number(wattInput.value) || 0;
+          recalc();
+        });
+
+        const nameCustomInput = document.createElement('input');
+        nameCustomInput.type = 'text';
+        nameCustomInput.className = 'inline-name';
+        nameCustomInput.placeholder = t('custom_name_placeholder');
+        nameCustomInput.value = a.name || '';
+        nameCustomInput.addEventListener('input', () => {
+          a.name = nameCustomInput.value.trim();
+        });
+
+        const presetSelect = createPresetSelect(a, wattInput, nameCustomInput, presetNoteSpan);
+
+        firstCol.appendChild(presetSelect);
+        firstCol.appendChild(nameCustomInput);
+        firstCol.appendChild(presetNoteSpan);
+
+        if(presetSelect.value === 'custom'){
+          nameCustomInput.style.display = 'block';
+        } else {
+          nameCustomInput.style.display = 'none';
+        }
+
+        const dayQtyInput = document.createElement('input');
+        dayQtyInput.type = 'number';
+        dayQtyInput.className = 'qty-input';
+        dayQtyInput.min = '0';
+        dayQtyInput.step = '1';
+        dayQtyInput.placeholder = t('qty_placeholder');
+        dayQtyInput.value = (a.qtyDay === '' || a.qtyDay === undefined) ? '' : a.qtyDay;
+        dayQtyInput.addEventListener('input', () => {
+          const raw = dayQtyInput.value;
+          a.qtyDay = raw === '' ? '' : Math.max(0, Math.floor(Number(raw) || 0));
+          recalc();
+        });
+
+        const nightQtyInput = document.createElement('input');
+        nightQtyInput.type = 'number';
+        nightQtyInput.className = 'qty-input';
+        nightQtyInput.min = '0';
+        nightQtyInput.step = '1';
+        nightQtyInput.placeholder = t('qty_placeholder');
+        nightQtyInput.value = (a.qtyNight === '' || a.qtyNight === undefined) ? '' : a.qtyNight;
+        nightQtyInput.addEventListener('input', () => {
+          const raw = nightQtyInput.value;
+          a.qtyNight = raw === '' ? '' : Math.max(0, Math.floor(Number(raw) || 0));
+          recalc();
+        });
+
+        const removeBtn = document.createElement('button');
+        removeBtn.className = 'remove-btn';
+        removeBtn.innerHTML = '&times;';
+        removeBtn.title = t('remove');
+        removeBtn.addEventListener('click', () => removeAppliance(a.id));
+
+        row.appendChild(firstCol);
+        row.appendChild(wattInput);
+
+        if(mode === 'day'){
+          row.appendChild(dayQtyInput);
+        } else if(mode === 'night'){
+          row.appendChild(nightQtyInput);
+        } else {
+          row.appendChild(dayQtyInput);
+          row.appendChild(nightQtyInput);
+        }
+
+        row.appendChild(removeBtn);
+        applianceListEl.appendChild(row);
+
+        const preset = PRESETS.find(p => t(`preset.${p.key}`) === a.name) || PRESETS.find(p => p.key !== 'custom' && p.watt === a.watt);
+        if(preset && preset.key === 'tv' && t(`preset_note.${preset.key}`)){
+          presetNoteSpan.textContent = t(`preset_note.${preset.key}`);
+          presetNoteBlock.textContent = t(`preset_note.${preset.key}`);
+          applianceListEl.appendChild(presetNoteBlock);
+        }
+      });
+    }
+
+    function ensureInitialRows(){
+      if(appliances.length === 0){
+        addAppliance(t('preset.light'), 20, 1, 1);
+        addAppliance(t('preset.fan'), 100, 1, 1);
+        addAppliance(t('preset.tv'), 50, 1, 1);
+        addAppliance(t('preset.wifi'), 20, 1, 1);
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // Calculation logic
+    // --------------------------------------------------------------------------
+    function computeDayLoad(){ return appliances.reduce((sum, a) => sum + (Number(a.watt || 0) * (Number(a.qtyDay) || 0)), 0); }
+    function computeNightLoad(){ return appliances.reduce((sum, a) => sum + (Number(a.watt || 0) * (Number(a.qtyNight) || 0)), 0); }
+    function offgridPanelForLoad(loadW, backupHours){ return (!loadW || !backupHours) ? 0 : Math.ceil((loadW * backupHours * 2) / 4.5); }
+    function batteryBaseAhForLoad(loadW, backupHours, voltage){ return (!loadW || !backupHours || !voltage) ? 0 : Number(((loadW * backupHours) / voltage).toFixed(2)); }
+    function selectInverterByPanel(panelW){ return inverterTable.find(e => panelW <= e.panel) || inverterTable[inverterTable.length - 1]; }
+
+    function recalc(){
+      const mode = getHybridMode();
+      const rawDayLoad = computeDayLoad();
+      const rawNightLoad = computeNightLoad();
+
+      // Ensure hidden loads aren't counted toward the total
+      const dayLoad = mode === 'night' ? 0 : rawDayLoad;
+      const nightLoad = mode === 'day' ? 0 : rawNightLoad;
+      const totalLoad = dayLoad + nightLoad;
+      
+      totalLoadDisplay.textContent = `${totalLoad} W`;
+      outTotalLoad.textContent = `${totalLoad} W`;
+      outDayLoad.textContent = `${dayLoad} W`;
+      outNightLoad.textContent = `${nightLoad} W`;
+
+      let panelRequired = 0;
+      const backupHours = Number(offgridBackupHoursInput.value) || 0;
+      const voltage = Number(systemVoltageSelect.value) || 24;
+
+      if(mode === 'day'){
+        panelRequired = dayLoad > 0 ? Math.ceil(dayLoad / 0.6) : 0;
+      } else if(mode === 'night'){
+        panelRequired = offgridPanelForLoad(nightLoad, backupHours);
+      } else {
+        const dayPart = dayLoad > 0 ? Math.ceil(dayLoad / 0.6) : 0;
+        const nightPart = offgridPanelForLoad(nightLoad, backupHours);
+        panelRequired = dayPart + nightPart;
+      }
+
+      const baseAh = batteryBaseAhForLoad(nightLoad, backupHours, voltage);
+      outPanel.textContent = `${panelRequired} W`;
+      outBattLi.textContent = baseAh === 0 ? "0 Ah" : `${(baseAh * 1.15).toFixed(2)} Ah`;
+      outBattLead.textContent = baseAh === 0 ? "0 Ah" : `${(baseAh * 2).toFixed(2)} Ah`;
+      const inverter = (!panelRequired) ? { va: 0 } : selectInverterByPanel(panelRequired);
+      outInverter.textContent = `${inverter.va} VA`;
+    }
+
+    function updateUIVisibility(){
+      const mode = getHybridMode();
+      const isDay = mode === 'day';
+      const isNight = mode === 'night';
+      
+      offgridSettings.style.display = isDay ? 'none' : 'block';
+      systemVoltageWrapper.style.display = isDay ? 'none' : 'block';
+      outBattLiRow.style.display = isDay ? 'none' : '';
+      outBattLeadRow.style.display = isDay ? 'none' : '';
+      
+      // Update result rows visibility based on mode
+      outDayLoadRow.style.display = isNight ? 'none' : '';
+      outNightLoadRow.style.display = isDay ? 'none' : '';
+
+      renderAppliances();
+      recalc();
+    }
+
+    // Wiring
+    addApplianceBtn.addEventListener('click', () => addAppliance('', 0, 1, 0));
+    clearAllBtn.addEventListener('click', () => { if(confirm(t('clear_all') + '?')) { appliances = []; renderAppliances(); recalc(); } });
+    Array.from(hybridModeRadios).forEach(r => r.addEventListener('change', updateUIVisibility));
+    offgridBackupHoursInput.addEventListener('input', recalc);
+    systemVoltageSelect.addEventListener('change', recalc);
+    langSelect.addEventListener('change', (e) => { 
+      currentLang = e.target.value; 
+      document.body.classList.toggle('lang-bn', currentLang === 'bn');
+      applyStaticTranslations(); 
+      renderAppliances();
+    });
+
+    function init() {
+      document.body.classList.add('lang-bn');
+      applyStaticTranslations();
+      ensureInitialRows();
+      updateUIVisibility();
+    }
+    init();
+  </script>
+</body>
+</html>
